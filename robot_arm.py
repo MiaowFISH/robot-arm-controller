@@ -37,6 +37,7 @@ class ServoChannelConfig:
     soft_max_deg: float = 180.0
     home_deg: float = 90.0      # 逻辑角度（未加offset/方向修正前）
     name: str = ""
+    max_speed_dps: float = 60  # 最大角速度(度/秒)，用于平滑与限速
 
 @dataclass
 class ArmConfig:
@@ -62,7 +63,7 @@ class ArmConfig:
     ))
     gripper: ServoChannelConfig = field(default_factory=lambda: ServoChannelConfig(
         channel_index=3, spec=ServoSpec(), offset_deg=0, direction=1,
-        soft_min_deg=0.0, soft_max_deg=180.0, home_deg=90.0, name="gripper(SG90)"
+        soft_min_deg=40, soft_max_deg=175, home_deg=90.0, name="gripper(SG90)"
     ))
 
 def _int_env(name: str, default: int) -> int:
@@ -129,6 +130,11 @@ def build_config_from_env() -> ArmConfig:
     cfg.elbow.spec.max_pulse = _int_env("ARM_ELBOW_MAX_PULSE", cfg.elbow.spec.max_pulse)
     cfg.gripper.spec.min_pulse = _int_env("ARM_GRIP_MIN_PULSE", cfg.gripper.spec.min_pulse)
     cfg.gripper.spec.max_pulse = _int_env("ARM_GRIP_MAX_PULSE", cfg.gripper.spec.max_pulse)
+    # 角速度限制（度/秒）
+    cfg.base.max_speed_dps = _float_env("ARM_SPEED_BASE", cfg.base.max_speed_dps)
+    cfg.shoulder.max_speed_dps = _float_env("ARM_SPEED_SHOULDER", cfg.shoulder.max_speed_dps)
+    cfg.elbow.max_speed_dps = _float_env("ARM_SPEED_ELBOW", cfg.elbow.max_speed_dps)
+    cfg.gripper.max_speed_dps = _float_env("ARM_SPEED_GRIP", cfg.gripper.max_speed_dps)
     return cfg
 
 class ArmKinematics:
@@ -195,21 +201,69 @@ class RobotArm:
         self._servos[name].angle = int(servo_deg)
         self.state[name] = float(logical_deg)
 
+    def _move_multi_smooth(self, targets: dict, dt: float = 0.02):
+        """
+        多通道同步平滑移动，带角速度限幅
+        - targets: { "base": deg, "shoulder": deg, "elbow": deg, "gripper": deg }
+        - dt: 时间步长(秒)，默认50Hz
+        """
+        if not targets:
+            return
+        names = list(targets.keys())
+        starts = {n: float(self.state[n]) for n in names}
+        deltas = {n: float(targets[n]) - starts[n] for n in names}
+
+        # 计算每路所需时间（角度差/最大角速度），取最大作为总时长
+        durations = []
+        for n in names:
+            ch_cfg: ServoChannelConfig = getattr(self.cfg, n)
+            max_dps = max(1e-3, float(ch_cfg.max_speed_dps))  # 防止除零
+            durations.append(abs(deltas[n]) / max_dps)
+        total_dur = max(durations) if durations else 0.0
+
+        if total_dur <= dt:
+            # 目标很近：直接到位，并做一个最小延时，避免瞬时跳变
+            for n in names:
+                self._apply_servo(n, float(targets[n]))
+            time.sleep(dt)
+            return
+
+        steps = max(1, int(total_dur / dt))
+        t0 = time.time()
+        for i in range(1, steps + 1):
+            alpha = i / steps
+            for n in names:
+                val = starts[n] + deltas[n] * alpha
+                self._apply_servo(n, val)
+            # 尽量恒定节拍
+            next_t = t0 + i * dt
+            now = time.time()
+            if next_t > now:
+                time.sleep(next_t - now)
+        # 最终精确对齐目标
+        for n in names:
+            self._apply_servo(n, float(targets[n]))
+
     def home(self):
-        # 回中位
-        self._apply_servo("base", self.cfg.base.home_deg)
-        self._apply_servo("shoulder", self.cfg.shoulder.home_deg)
-        self._apply_servo("elbow", self.cfg.elbow.home_deg)
-        self._apply_servo("gripper", self.cfg.gripper.home_deg)
-        time.sleep(0.05)
+        # 回中位（平滑+限速）
+        self._move_multi_smooth({
+            "base": self.cfg.base.home_deg,
+            "shoulder": self.cfg.shoulder.home_deg,
+            "elbow": self.cfg.elbow.home_deg,
+            "gripper": self.cfg.gripper.home_deg,
+        }, dt=0.01)
 
     def set_joints(self, yaw_deg: float, shoulder_deg: float, elbow_deg: float):
-        self._apply_servo("base", yaw_deg)
-        self._apply_servo("shoulder", shoulder_deg)
-        self._apply_servo("elbow", elbow_deg)
+        # 三关节同步平滑移动（自动按各自max_speed_dps限速）
+        self._move_multi_smooth({
+            "base": yaw_deg,
+            "shoulder": shoulder_deg,
+            "elbow": elbow_deg,
+        }, dt=0.01)
 
     def set_gripper(self, grip_deg: float):
-        self._apply_servo("gripper", grip_deg)
+        # 爪子平滑移动
+        self._move_multi_smooth({"gripper": grip_deg}, dt=0.01)
 
     def move_cartesian(self, x_mm: float, y_mm: float, z_mm: float = 0.0) -> Tuple[float, float, float]:
         """
@@ -245,6 +299,7 @@ def _print_cfg(cfg: ArmConfig):
         ch: ServoChannelConfig = getattr(cfg, name)
         print(f"{name}: ch={ch.channel_index}, off={ch.offset_deg}, dir={ch.direction}, "
               f"soft=[{ch.soft_min_deg},{ch.soft_max_deg}], home={ch.home_deg}, "
+              f"speed={ch.max_speed_dps}dps, "
               f"spec=(range={ch.spec.actuation_range}, pulse=[{ch.spec.min_pulse},{ch.spec.max_pulse}])")
 
 def main():

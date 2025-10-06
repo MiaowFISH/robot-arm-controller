@@ -260,7 +260,7 @@ def run_app(stdscr):
                     elbow = 90.0 + 15.0 * (1.0 if int(t * 0.7) % 2 == 0 else -1.0)
                     arm.set_joints(yaw, shoulder, elbow)
                     draw_ui(stdscr, sel_idx, step, yaw, shoulder, elbow, grip, None)
-                    time.sleep(0.05)
+                    time.sleep(1)
                     if stdscr.getch() != -1:
                         break
             finally:
