@@ -1,5 +1,5 @@
 [project]
-name = "rpi_gpio_test"
+name = "robot_arm"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
@@ -9,7 +9,6 @@ dependencies = [
     "adafruit-blinka>=8.49.0",
     "rpi-gpio>=0.7.1",
 ]
-
 
 
 [project.scripts]

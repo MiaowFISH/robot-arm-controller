@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 import math
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Optional, Tuple
 
 try:
@@ -46,24 +46,24 @@ class ArmConfig:
     L1_mm: float = 110.0        # 肩-肘连杆长度
     L2_mm: float = 100.0        # 肘-末端连杆长度
     elbow_down: bool = True     # 默认肘下解
-    # 各通道配置
-    base: ServoChannelConfig = ServoChannelConfig(
-        channel_index=0, spec=ServoSpec(), offset_deg=90.0, direction=1,
+    # 各通道配置（使用 default_factory 避免可变默认值）
+    base: ServoChannelConfig = field(default_factory=lambda: ServoChannelConfig(
+        channel_index=0, spec=ServoSpec(), offset_deg=0, direction=1,
         soft_min_deg=0.0, soft_max_deg=180.0, home_deg=90.0, name="base_yaw(SG90)"
-    )
-    shoulder: ServoChannelConfig = ServoChannelConfig(
+    ))
+    shoulder: ServoChannelConfig = field(default_factory=lambda: ServoChannelConfig(
         channel_index=1, spec=ServoSpec(actuation_range=180, min_pulse=500, max_pulse=2500),
-        offset_deg=90.0, direction=1, soft_min_deg=0.0, soft_max_deg=180.0, home_deg=90.0,
+        offset_deg=0, direction=1, soft_min_deg=0.0, soft_max_deg=180.0, home_deg=90.0,
         name="shoulder(MG996R)"
-    )
-    elbow: ServoChannelConfig = ServoChannelConfig(
-        channel_index=2, spec=ServoSpec(), offset_deg=90.0, direction=1,
+    ))
+    elbow: ServoChannelConfig = field(default_factory=lambda: ServoChannelConfig(
+        channel_index=2, spec=ServoSpec(), offset_deg=0, direction=1,
         soft_min_deg=0.0, soft_max_deg=180.0, home_deg=90.0, name="elbow(SG90)"
-    )
-    gripper: ServoChannelConfig = ServoChannelConfig(
-        channel_index=3, spec=ServoSpec(), offset_deg=90.0, direction=1,
+    ))
+    gripper: ServoChannelConfig = field(default_factory=lambda: ServoChannelConfig(
+        channel_index=3, spec=ServoSpec(), offset_deg=0, direction=1,
         soft_min_deg=0.0, soft_max_deg=180.0, home_deg=90.0, name="gripper(SG90)"
-    )
+    ))
 
 def _int_env(name: str, default: int) -> int:
     v = os.getenv(name)

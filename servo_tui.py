@@ -35,7 +35,7 @@ else:
 @dataclass
 class ServoConfig:
     channels: int = 16
-    channel_index: int = 7  # which channel your SG90 is connected to
+    channel_index: int = 0  # which channel your SG90 is connected to
     i2c_address: int = 0x40
     actuation_range: int = 180  # SG90 nominal range
     min_pulse: int = 500  # microseconds (tweak if needed)
