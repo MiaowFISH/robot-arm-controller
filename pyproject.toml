@@ -10,3 +10,9 @@ dependencies = [
     "rpi-gpio>=0.7.1",
 ]
 
+
+
+[project.scripts]
+servo-tui = "servo_tui:main"
+arm-tui = "arm_tui:main"
+robot-arm = "robot_arm:main"
